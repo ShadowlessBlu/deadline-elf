@@ -1,0 +1,81 @@
+{
+ "brief": null,
+ "items": [
+  {
+   "id": 1,
+   "name": "SAMPLE: Reindeer Robotics Contest",
+   "organiser": "North Pole Makers",
+   "official_url": "",
+   "problem": "",
+   "facts": {
+    "deadline": {
+     "date": "24 Dec",
+     "time": "",
+     "zone": "",
+     "quote": ""
+    },
+    "who": "Anyone with four legs or a soldering iron",
+    "cost": "Free"
+   },
+   "checks": {
+    "deadline": {
+     "status": "different",
+     "page": {
+      "date": "22 Dec",
+      "time": "18:00",
+      "zone": "GMT"
+     },
+     "quote": "Entries close on 22 December at 18:00 GMT"
+    },
+    "who": {
+     "status": "confirmed",
+     "page": "",
+     "quote": ""
+    },
+    "cost": {
+     "status": "not_found",
+     "page": "",
+     "quote": ""
+    }
+   },
+   "due_in_hours": 41,
+   "flyer_late_hours": 48
+  },
+  {
+   "id": 2,
+   "name": "SAMPLE: Toy Workshop Internship",
+   "organiser": "Santa & Co.",
+   "official_url": "",
+   "problem": "",
+   "facts": {
+    "deadline": {
+     "date": "7 Jan",
+     "time": "23:59",
+     "zone": "GMT",
+     "quote": ""
+    },
+    "who": "Elves of any height",
+    "cost": "Paid in cookies"
+   },
+   "checks": {
+    "deadline": {
+     "status": "confirmed",
+     "page": null,
+     "quote": "Apply by 7 January, 23:59 GMT"
+    },
+    "who": {
+     "status": "confirmed",
+     "page": "",
+     "quote": ""
+    },
+    "cost": {
+     "status": "confirmed",
+     "page": "",
+     "quote": ""
+    }
+   },
+   "due_in_hours": 260,
+   "flyer_late_hours": 0
+  }
+ ]
+}
