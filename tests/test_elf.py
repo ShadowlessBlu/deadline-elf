@@ -6,7 +6,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -49,6 +49,30 @@ class Dates(unittest.TestCase):
         self.assertEqual(at("2027-01-05", "23:59", "UTC+1"), "2027-01-05T22:59:00+00:00")
         self.assertEqual(at("2027-01-05"), "2027-01-05T23:59:00+00:00")
         self.assertEqual(at("2027-01-05", "", "AoE"), "2027-01-06T11:59:00+00:00")
+
+    def test_zone_words_on_real_flyers(self):
+        at = lambda z: elf.moment({"date": "2027-01-21", "time": "23:59", "zone": z}).strftime("%d %H:%M")
+        self.assertEqual([at("Geneva Time"), at("ET"), at("Pacific time"), at("CET/UTC+1"), at("JST (UTC+9)")],
+                         ["21 22:59", "22 04:59", "22 07:59", "21 22:59", "21 14:59"])
+        self.assertIsNone(elf.zone("a/b/c, nowhere"))
+
+    def test_a_missing_year_is_not_pushed_forward(self):
+        with mock.patch.object(elf, "now", lambda: datetime(2026, 12, 28, tzinfo=timezone.utc)):
+            year = lambda d, q: elf.settle_year({"date": d, "time": "", "zone": "", "quote": q})["date"]
+            self.assertEqual(year("2027-11-15", "Applications close on November 15."), "2026-11-15")
+            self.assertEqual(year("2027-10-07", "Wednesday, October 7th at 11:59 PM"), "2026-10-07")
+            self.assertEqual(year("2027-01-24", "until 24 January"), "2027-01-24")
+            self.assertEqual(year("2027-07-31", "by 31 July"), "2027-07-31")
+            self.assertEqual(year("2027-11-15", "15 November 2027"), "2027-11-15")
+
+    def test_date_from_the_quoted_words(self):
+        with mock.patch.object(elf, "now", lambda: datetime(2026, 12, 28, tzinfo=timezone.utc)):
+            got = lambda q: elf.clean_deadline({"date": "", "time": "", "zone": "", "quote": q})["date"]
+            self.assertEqual(got("Deadline to apply: Wednesday, October 7th at 11:59 PM"), "2026-10-07")
+            self.assertEqual(got("Closes on 24th of January"), "2027-01-24")
+            self.assertEqual(got("15 April 2027"), "2027-04-15")
+            for q in ("1 March to 5 April", "31 February", "Closing soon", ""):
+                self.assertEqual(got(q), "", q)
 
     def test_nonsense_is_not_a_date(self):
         for d in ("soon", "", None, "2027-02-30", 5):
@@ -133,6 +157,22 @@ class Work(unittest.TestCase):
         self.assertEqual(i["trail"], ["https://example.org/cup", "https://example.org/rules"])
         self.assertEqual(self.status(i), "confirmed")
 
+    def test_date_pages_come_first_in_the_menu(self):
+        links = [(f"News {n}", f"https://example.org/n{n}") for n in range(80)] + [("Important dates", "https://example.org/dates")]
+        i = self.run_flyer(read(), check(follow=0), check(deadline=dl(SOON, q="Closes on the tenth")),
+                           pages=[page("Welcome", links)("https://example.org/cup"), page("Closes on the tenth")("https://example.org/dates")])
+        self.assertEqual(i["trail"][1], "https://example.org/dates")
+
+    def test_a_blank_on_the_flyer_is_not_a_disagreement(self):
+        i = self.run_flyer(read(cost=""), check(deadline=dl(SOON, q="Closes on the tenth"), cost={"status": "different", "page_says": "Free", "quote": "Free to enter"}),
+                           pages=[page("Closes on the tenth. Free to enter")("https://example.org/cup")])
+        self.assertEqual(self.status(i, "cost"), "read")
+
+    def test_a_date_only_the_page_gives_is_used(self):
+        i = self.run_flyer(read(deadline=dl("", q="")), check(deadline=dl(SOON, q="Closes on the tenth")),
+                           pages=[page("Closes on the tenth")("https://example.org/cup")])
+        self.assertEqual((self.status(i), elf.due(i).date().isoformat()), ("read", SOON))
+
     def test_page_down(self):
         i = self.run_flyer(read(), pages=FetchError("The page could not be opened."))
         self.assertEqual((i["checks"], i["problem"]), ({}, "The page could not be opened."))
@@ -176,20 +216,22 @@ class Work(unittest.TestCase):
 
 
 class Model(unittest.TestCase):
-    def test_request_carries_no_key(self):
+    def test_request_carries_no_key_and_tries_the_next_model(self):
         seen = {}
 
         class Fake(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_POST(self):
-                seen.update(path=self.path, headers={k.lower() for k in self.headers}, body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-                out = json.dumps({"steps": [{"type": "thought", "content": [{"type": "text", "text": "hm"}]}, {"type": "model_output", "content": [{"type": "text", "text": "{\"a\": 1}"}]}]}).encode()
-                self.send_response(200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+                seen.setdefault("paths", []).append(self.path)
+                seen.update( headers={k.lower() for k in self.headers}, body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                out = json.dumps({"candidates": [{"content": {"parts": [{"thought": True, "text": "hm"}, {"text": "{\"a\": 1}"}]}}]}).encode()
+                self.send_response(503 if len(seen["paths"]) == 1 else 200)  # the first model is busy
+                self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
         s = ThreadingHTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=s.serve_forever, daemon=True).start()
         with mock.patch.dict(os.environ, ELF_GATEWAY=f"http://127.0.0.1:{s.server_port}/gw"):
             self.assertEqual(elf.ask([elf.text_part("hi")], elf.READ), {"a": 1})
         s.shutdown(); s.server_close()
-        self.assertEqual(seen["path"], "/gw/v1beta/interactions")
+        self.assertEqual(seen["paths"], [f"/gw/v1beta/models/{m}:generateContent" for m in elf.MODELS[:2]])
         self.assertFalse(seen["headers"] & {"authorization", "x-goog-api-key"})
         self.assertIs(seen["body"]["store"], False)
 

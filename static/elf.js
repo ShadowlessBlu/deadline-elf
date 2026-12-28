@@ -58,11 +58,11 @@ function card(item) {
   const dl = make("dl");
   for (const [key, title] of [["deadline", "Deadline"], ["who", "Who can apply"], ["cost", "Cost"]]) {
     const mine = key === "deadline" ? plain(item.facts.deadline) : item.facts[key], check = (item.checks || {})[key];
-    if (!mine && (!check || check.status === "not_found" || check.status === "read")) continue;
+    if (!mine && (!check || !check.page || check.status === "not_found")) continue;
     const box = make("div"), dd = make("dd", mine || "Not stated on the flyer");
     const dt = make("dt", title + " ");
     if (check) dt.append(make("b", LABEL[check.status], "chip " + check.status));
-    if (check && check.status === "different") dd.append(make("small", "Official page: " + (key === "deadline" ? plain(check.page) : check.page)));
+    if (check && check.page && (check.status === "different" || !mine)) dd.append(make("small", "Official page: " + (key === "deadline" ? plain(check.page) : check.page)));
     if (check && check.quote) dd.append(make("small", `Its words: “${check.quote}”`));
     if (key === "deadline" && item.facts.deadline.date && !item.facts.deadline.zone && !(check && check.page && check.page.zone)) dd.append(make("small", "No time zone was given, so the elf assumed Ghana time."));
     box.append(dt, dd); dl.append(box);

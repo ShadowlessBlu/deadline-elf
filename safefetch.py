@@ -59,6 +59,7 @@ def _connect(parts, seconds):
         sock = ssl.create_default_context().wrap_socket(sock, server_hostname=parts.hostname)
     conn = http.client.HTTPConnection(parts.hostname, port, timeout=seconds)
     conn.sock = sock
+    conn.default_port = port  # otherwise it asks for "site:443", which some sites answer with endless redirects
     return conn
 
 
@@ -79,6 +80,8 @@ def fetch(url):
             if res.status in (301, 302, 303, 307, 308) and res.getheader("Location"):
                 url = urljoin(url, res.getheader("Location"))
                 continue
+            if res.status in (401, 403, 429):
+                raise FetchError("That site does not let programs open its pages. Add a screenshot of it instead.")
             if res.status != 200:
                 raise FetchError(f"The page answered with error {res.status}.")
             body = b""
