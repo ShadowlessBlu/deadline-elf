@@ -41,7 +41,8 @@ function left(iso) {
   if (h < 0) return "closed"; if (h < 1) return "less than an hour left";
   if (h < 48) return `${Math.floor(h)} hour${Math.floor(h) === 1 ? "" : "s"} left`; return `${Math.floor(h / 24)} days left`;
 }
-const plain = (d) => d && d.date ? [d.date, d.time, d.zone].filter(Boolean).join(" ") : "";
+const day = (iso) => { const d = new Date(iso + "T00:00:00Z"); return isNaN(d) ? iso : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d); };
+const plain = (d) => d && d.date ? [day(d.date) + (d.time ? "," : ""), d.time, d.zone].filter(Boolean).join(" ") : "";
 function outside(url, text) {
   const a = make("a", text, "button small");
   if (/^https?:\/\//i.test(url)) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
